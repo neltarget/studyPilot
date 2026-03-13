@@ -173,7 +173,7 @@ export default function EditExamScreen() {
             !isContinueEnabled ? "opacity-70" : ""
           }`}
         >
-          <Text className="text-white font-semibold text-base">Continue →</Text>
+          <Text className="text-white font-semibold text-base">Continue</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

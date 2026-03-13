@@ -1,6 +1,6 @@
-import { View, Text, TouchableOpacity } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
+import { Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LandingScreen() {
   const router = useRouter();
@@ -10,7 +10,7 @@ export default function LandingScreen() {
       {/* Purple top area with rounded bottom corners */}
       <SafeAreaView edges={["top"]} className="bg-[#6C5CE7] rounded-b-3xl">
         <View className="items-center py-10">
-          {" "}
+          
          
           <Text className="text-5xl">📚</Text>
           {/* App name */}

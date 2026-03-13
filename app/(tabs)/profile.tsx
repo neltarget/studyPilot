@@ -22,7 +22,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { auth, db } from "../../src/config/firebase";
 import { useAuthStore } from "../../src/stores/authStore";
 import { Exam, Session } from "../../src/types";
+import { getTodayISO } from "../../src/utils/dateHelpers";
 import { deletePlan, regeneratePlan } from "../../src/utils/planManagement";
+import { calculateStreak } from "../../src/utils/streakCalculator";
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -80,9 +82,18 @@ export default function ProfileScreen() {
       (snapshot) => {
         const sessions = snapshot.docs.map((doc) => doc.data() as Session);
         const total = sessions.length;
-        const completed = sessions.filter((s) => s.status === "done").length;
+        const completedSessions = sessions.filter((s) => s.status === "done");
+        const completed = completedSessions.length;
+
+        // Calculate streak based on completed sessions up through today
+        const todayISO = getTodayISO();
+        const streak = calculateStreak(
+          completedSessions.filter((s) => s.date <= todayISO),
+        );
+
         setTotalSessions(total);
         setCompletedSessions(completed);
+        setCurrentStreak(streak);
         checkAllLoaded();
       },
       (error) => {

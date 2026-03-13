@@ -1,25 +1,27 @@
-import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  ActivityIndicator,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import {
   collection,
-  query,
-  where,
-  onSnapshot,
-  updateDoc,
   doc,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+  getDocs, // added for streak recalculation
 } from "firebase/firestore";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { db } from "../../src/config/firebase";
 import { useAuthStore } from "../../src/stores/authStore";
-import { getTodayISO } from "../../src/utils/dateHelpers";
 import { Session } from "../../src/types";
+import { getTodayISO } from "../../src/utils/dateHelpers";
+import { calculateStreak } from "../../src/utils/streakCalculator"; // added
 
 export default function TodayScreen() {
   const router = useRouter();
@@ -28,6 +30,30 @@ export default function TodayScreen() {
   const [loading, setLoading] = useState(true);
   const [streak, setStreak] = useState(0);
   const [userName, setUserName] = useState("");
+
+  // Helper to recalculate streak from all done sessions and update user doc
+  const updateStreak = async () => {
+    if (!user) return;
+    try {
+      // Get all sessions marked "done"
+      const q = query(
+        collection(db, "sessions"),
+        where("userId", "==", user.uid),
+        where("status", "==", "done")
+      );
+      const snapshot = await getDocs(q);
+      const doneSessions = snapshot.docs.map((doc) => doc.data() as Session);
+      const newStreak = calculateStreak(doneSessions);
+
+      // Update user's streak in Firestore
+      await updateDoc(doc(db, "users", user.uid), {
+        currentStreak: newStreak,
+      });
+      // The listener on the user doc will automatically update the UI
+    } catch (error) {
+      console.error("Error updating streak:", error);
+    }
+  };
 
   // Fetch today's sessions and user profile
   useEffect(() => {
@@ -75,6 +101,7 @@ export default function TodayScreen() {
   const handleDone = async (sessionId: string) => {
     try {
       await updateDoc(doc(db, "sessions", sessionId), { status: "done" });
+      await updateStreak(); // Recalculate streak after marking done
     } catch (error) {
       console.error("Error marking done:", error);
     }
@@ -83,6 +110,7 @@ export default function TodayScreen() {
   const handleSkip = async (sessionId: string) => {
     try {
       await updateDoc(doc(db, "sessions", sessionId), { status: "skipped" });
+      // Streak is not affected by skipping, so no update needed
     } catch (error) {
       console.error("Error skipping:", error);
     }
@@ -91,9 +119,9 @@ export default function TodayScreen() {
   // Derive greeting based on time
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 18) return "Good afternoon";
-    return "Good evening";
+    if (hour < 12) return "Good morning,";
+    if (hour < 18) return "Good afternoon,";
+    return "Good evening,";
   };
 
   const completedCount = sessions.filter((s) => s.status === "done").length;
@@ -141,7 +169,6 @@ export default function TodayScreen() {
         {sessions.map((session) => {
           const isDone = session.status === "done";
           const isSkipped = session.status === "skipped";
-          const isPending = session.status === "pending";
 
           return (
             <View
