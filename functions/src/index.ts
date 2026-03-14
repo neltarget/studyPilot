@@ -1,5 +1,5 @@
 import * as admin from "firebase-admin";
-import { defineSecret } from "firebase-functions/params"; // <-- New import for secrets
+import { defineSecret } from "firebase-functions/params";
 import {
   CallableRequest,
   HttpsError,
@@ -14,7 +14,7 @@ const db = admin.firestore();
 const groqApiKey = defineSecret("GROQ_KEY");
 
 export const chatWithAI = onCall(
-  { secrets: [groqApiKey] }, // <-- Bind the secret to this function
+  { secrets: [groqApiKey] },
   async (request: CallableRequest) => {
     if (!request.auth) {
       throw new HttpsError(
@@ -54,22 +54,31 @@ export const chatWithAI = onCall(
       baseURL: "https://api.groq.com/openai/v1",
     });
 
+    // Retrieve last 20 messages for context (helps maintain conversation flow)
     const historySnapshot = await db
       .collection("chats")
       .where("userId", "==", userId)
       .orderBy("createdAt", "asc")
-      .limit(10)
+      .limit(20)
       .get();
+
     const history = historySnapshot.docs.map((doc) => ({
       role: doc.data().role,
       content: doc.data().content,
     }));
 
+    // Enhanced system prompt: clear, no markdown, context‑aware, word limit
     const messages = [
       {
         role: "system",
         content:
-          "You are a friendly study assistant. Explain concepts simply and concisely. Use examples where helpful. Keep answers focused on academic topics.",
+          "You are a friendly study assistant. Follow these rules strictly:\n" +
+          "1. Read the entire conversation history to answer follow‑up questions coherently.\n" +
+          "2. Provide clear, concise explanations. Use plain text only – no markdown (no asterisks, backticks, underscores).\n" +
+          "3. For lists, use simple bullet points with a dash (-) or numbers.\n" +
+          "4. Keep answers under 200 words unless the user explicitly asks for more detail.\n" +
+          "5. If asked to explain a concept to a 10‑year‑old, use simple language and analogies.\n" +
+          "6. Never mention that you are an AI or language model; just answer naturally.",
       },
       ...history,
       { role: "user", content: message },
@@ -84,6 +93,7 @@ export const chatWithAI = onCall(
 
       const reply = completion.choices[0].message.content;
 
+      // Save user message and AI reply to Firestore
       const batch = db.batch();
       const userMsgRef = db.collection("chats").doc();
       batch.set(userMsgRef, {

@@ -6,7 +6,7 @@ import {
   query,
   updateDoc,
   where,
-  getDocs, // added for streak recalculation
+  getDocs, 
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import {
@@ -21,7 +21,7 @@ import { db } from "../../src/config/firebase";
 import { useAuthStore } from "../../src/stores/authStore";
 import { Session } from "../../src/types";
 import { getTodayISO } from "../../src/utils/dateHelpers";
-import { calculateStreak } from "../../src/utils/streakCalculator"; // added
+import { calculateStreak } from "../../src/utils/streakCalculator"; 
 
 export default function TodayScreen() {
   const router = useRouter();
@@ -39,7 +39,7 @@ export default function TodayScreen() {
       const q = query(
         collection(db, "sessions"),
         where("userId", "==", user.uid),
-        where("status", "==", "done")
+        where("status", "==", "done"),
       );
       const snapshot = await getDocs(q);
       const doneSessions = snapshot.docs.map((doc) => doc.data() as Session);
