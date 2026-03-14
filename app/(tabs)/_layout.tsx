@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Book, Calendar, Bot, User } from "lucide-react-native";
+import { Book, Bot, Calendar, User } from "lucide-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabsLayout() {
@@ -17,7 +17,7 @@ export default function TabsLayout() {
           paddingTop: 8,
         },
         tabBarActiveTintColor: "#6C5CE7", // Purple for active
-        tabBarInactiveTintColor: "#B2BEC3", // Gray for inactive
+        tabBarInactiveTintColor: "#636E72", // Gray for inactive
         tabBarLabelStyle: {
           fontSize: 12,
           fontWeight: "500",
@@ -42,7 +42,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="chat"
         options={{
-          title: "Ask AI",
+          title: "StudyBuddy",
           tabBarIcon: ({ color }) => <Bot size={24} color={color} />,
         }}
       />

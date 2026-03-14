@@ -153,7 +153,7 @@ export default function ChatScreen() {
               </Text>
             </View>
             <View className="flex-row gap-3">
-              <TouchableOpacity onPress={handleHistory} className="p-2">
+              <TouchableOpacity onPress={handleHistory} className="p-2 m-1">
                 <History size={24} color="white" />
               </TouchableOpacity>
               <TouchableOpacity onPress={handleClear} className="p-2">

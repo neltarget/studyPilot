@@ -6,7 +6,9 @@ import {
   query,
   updateDoc,
   where,
-  getDocs, 
+  getDocs,
+  orderBy,
+  limit,
 } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import {
@@ -19,9 +21,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { db } from "../../src/config/firebase";
 import { useAuthStore } from "../../src/stores/authStore";
-import { Session } from "../../src/types";
+import { Session, Exam } from "../../src/types";
 import { getTodayISO } from "../../src/utils/dateHelpers";
-import { calculateStreak } from "../../src/utils/streakCalculator"; 
+import { calculateStreak } from "../../src/utils/streakCalculator";
 
 export default function TodayScreen() {
   const router = useRouter();
@@ -30,12 +32,14 @@ export default function TodayScreen() {
   const [loading, setLoading] = useState(true);
   const [streak, setStreak] = useState(0);
   const [userName, setUserName] = useState("");
+  const [examName, setExamName] = useState<string | null>(null);
+  const [examDate, setExamDate] = useState<string | null>(null);
+  const [daysLeft, setDaysLeft] = useState<number | null>(null);
 
   // Helper to recalculate streak from all done sessions and update user doc
   const updateStreak = async () => {
     if (!user) return;
     try {
-      // Get all sessions marked "done"
       const q = query(
         collection(db, "sessions"),
         where("userId", "==", user.uid),
@@ -45,17 +49,15 @@ export default function TodayScreen() {
       const doneSessions = snapshot.docs.map((doc) => doc.data() as Session);
       const newStreak = calculateStreak(doneSessions);
 
-      // Update user's streak in Firestore
       await updateDoc(doc(db, "users", user.uid), {
         currentStreak: newStreak,
       });
-      // The listener on the user doc will automatically update the UI
     } catch (error) {
       console.error("Error updating streak:", error);
     }
   };
 
-  // Fetch today's sessions and user profile
+  // Fetch today's sessions, user profile, and exam data
   useEffect(() => {
     if (!user) {
       router.replace("/landing");
@@ -76,13 +78,12 @@ export default function TodayScreen() {
         id: doc.id,
         ...doc.data(),
       })) as Session[];
-      // Sort by orderIndex
       sessionsData.sort((a, b) => a.orderIndex - b.orderIndex);
       setSessions(sessionsData);
       setLoading(false);
     });
 
-    // 2. Fetch user profile for streak and name
+    // 2. Listen to user profile for streak and name
     const userDocRef = doc(db, "users", user.uid);
     const unsubscribeUser = onSnapshot(userDocRef, (docSnapshot) => {
       if (docSnapshot.exists()) {
@@ -92,16 +93,51 @@ export default function TodayScreen() {
       }
     });
 
+    // 3. Listen to the most recent exam (one per user)
+    const examsQuery = query(
+      collection(db, "exams"),
+      where("userId", "==", user.uid),
+      orderBy("createdAt", "desc"),
+      limit(1),
+    );
+
+    const unsubscribeExams = onSnapshot(examsQuery, (snapshot) => {
+      if (!snapshot.empty) {
+        const exam = snapshot.docs[0].data() as Exam;
+        setExamName(exam.name || null);
+        setExamDate(exam.examDate || null);
+      } else {
+        setExamName(null);
+        setExamDate(null);
+      }
+    });
+
     return () => {
       unsubscribeSessions();
       unsubscribeUser();
+      unsubscribeExams();
     };
   }, [user]);
+
+  // Calculate days left when examDate changes
+  useEffect(() => {
+    if (examDate) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const exam = new Date(examDate);
+      exam.setHours(0, 0, 0, 0);
+      const diffTime = exam.getTime() - today.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      setDaysLeft(diffDays);
+    } else {
+      setDaysLeft(null);
+    }
+  }, [examDate]);
 
   const handleDone = async (sessionId: string) => {
     try {
       await updateDoc(doc(db, "sessions", sessionId), { status: "done" });
-      await updateStreak(); // Recalculate streak after marking done
+      await updateStreak();
     } catch (error) {
       console.error("Error marking done:", error);
     }
@@ -110,18 +146,35 @@ export default function TodayScreen() {
   const handleSkip = async (sessionId: string) => {
     try {
       await updateDoc(doc(db, "sessions", sessionId), { status: "skipped" });
-      // Streak is not affected by skipping, so no update needed
     } catch (error) {
       console.error("Error skipping:", error);
     }
   };
 
-  // Derive greeting based on time
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning,";
     if (hour < 18) return "Good afternoon,";
     return "Good evening,";
+  };
+
+  const getExamMessage = (): string => {
+    if (!examName || daysLeft === null) {
+      return "No exam set. Go to profile to create a plan.";
+    }
+    if (daysLeft < 0) {
+      return "Your exam date has passed. Update your plan in profile.";
+    }
+    if (daysLeft === 0) {
+      return "🎓 Your exam is today! Good luck!";
+    }
+    if (daysLeft <= 7) {
+      return `⏰ Only ${daysLeft} day${daysLeft > 1 ? "s" : ""} left! Keep pushing.`;
+    }
+    if (daysLeft <= 30) {
+      return `📅 ${daysLeft} days until your exam. Stay consistent.`;
+    }
+    return `🗓️ Your exam is in ${daysLeft} days. You're on track.`;
   };
 
   const completedCount = sessions.filter((s) => s.status === "done").length;
@@ -153,6 +206,10 @@ export default function TodayScreen() {
             🔥 {streak} day streak
           </Text>
         </View>
+        {/* Exam countdown message */}
+        <Text className="text-white text-sm opacity-80 mt-2 italic">
+          {getExamMessage()}
+        </Text>
       </View>
 
       {/* Scrollable content */}
@@ -160,12 +217,10 @@ export default function TodayScreen() {
         className="flex-1 px-4 pt-4"
         showsVerticalScrollIndicator={false}
       >
-        {/* Section label */}
         <Text className="text-[#636E72] text-xs font-bold tracking-widest mb-3">
           TODAY'S PLAN
         </Text>
 
-        {/* Session cards */}
         {sessions.map((session) => {
           const isDone = session.status === "done";
           const isSkipped = session.status === "skipped";
@@ -178,15 +233,12 @@ export default function TodayScreen() {
               }`}
               style={{ borderLeftColor: session.subjectColor }}
             >
-              {/* Subject (uppercase) */}
               <Text
                 style={{ color: session.subjectColor }}
                 className="text-xs font-bold tracking-wider mb-1"
               >
                 {session.subjectName.toUpperCase()}
               </Text>
-
-              {/* Topic */}
               <Text
                 className={`text-[#2D3436] text-lg font-bold ${
                   isDone ? "line-through" : ""
@@ -194,8 +246,6 @@ export default function TodayScreen() {
               >
                 {session.topicName}
               </Text>
-
-              {/* Duration and type */}
               <View className="flex-row items-center mt-1">
                 <Text className="text-[#636E72] text-sm mr-3">
                   {session.durationMinutes} min
@@ -204,8 +254,6 @@ export default function TodayScreen() {
                   {session.type === "new" ? "📖 New Learning" : "🔄 Review"}
                 </Text>
               </View>
-
-              {/* Action row */}
               <View className="flex-row items-center justify-between mt-3">
                 {isDone ? (
                   <Text className="text-[#00B894] text-sm font-semibold">
@@ -235,7 +283,6 @@ export default function TodayScreen() {
           );
         })}
 
-        {/* Empty state */}
         {sessions.length === 0 && (
           <View className="items-center justify-center py-8">
             <Text className="text-5xl mb-4">😴</Text>
@@ -245,12 +292,10 @@ export default function TodayScreen() {
             </Text>
           </View>
         )}
-
-        {/* Extra bottom padding for scroll */}
         <View className="h-20" />
       </ScrollView>
 
-      {/* Bottom progress bar (fixed above tab bar) */}
+      {/* Bottom progress bar */}
       <View className="bg-white border-t border-[#E9ECEF] px-4 py-3">
         <Text className="text-[#2D3436] text-sm mb-2">
           {completedCount} of {totalCount} completed
